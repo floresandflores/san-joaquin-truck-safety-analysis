@@ -4,14 +4,14 @@
 window.Map3D = (() => {
   const T = window.THREE, MID = [37.93, -121.28], K = 69, KX = 69.17 * Math.cos(MID[0] * Math.PI / 180);
   const pos = (lat, lon) => [(lon - MID[1]) * KX, -(lat - MID[0]) * K];      // one unit = one mile
-  const COLORS = ['#d3d3d9', '#f9b27c', '#f0691f', '#ad2400'].map(c => new T.Color(c)), CRASH = ['#1d1d1f', '#d63a00', '#f7a66b', '#a9a9b0'];
+  const COLORS = ['#d3d3d9', '#f9b27c', '#f0691f', '#ad2400'].map(c => new T.Color(c)), CRASH = ['#1b1c1e', '#d63a00', '#f7a66b', '#a9a9b0'];
   const HEIGHT = 0.16, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let ready = false, dirty = true, renderer, scene, camera, controls, wide, slim, blocks = null, cols = [], labels = [], selected = null, tour = -1, fly = null, playing = null, homeAt = null;
 
   const seg = (r, s) => D.segments.find(g => g.route === r && g.seg === s);
   const n = (...ids) => ids.reduce((a, [r, s]) => a + D.crashes.filter(c => c[0] === r && c[1] === s).length, 0);
   const TOUR = [
-    { t: 'Two highways, 89 miles', at: null, p: () => `Each column is one mile of road. Taller means more crashes. Darker orange means more crashes than average for how many trucks use that mile.` },
+    { t: 'Two highways, 89 miles', at: null, p: () => `Each column is one mile of road. The tour stops at the ones that stand out.` },
     { t: 'Austin Road, Manteca', at: [[99, 4], [99, 5]], p: () => `These two miles of Highway 99, right where it meets Highway 120, stand out the most. They had ${n([99, 4], [99, 5])} crashes in five years. For their truck traffic, that is two and a half to three times the average.` },
     { t: 'I-5 between I-205 and Highway 120', at: [[5, 13], [5, 14]], p: () => `This is where the most crashes happened: ${n([5, 13], [5, 14])} in two miles. But about ${fmt(seg(5, 13).trucks / 1000) + ',000'} trucks use part of it every day, so it scores lower than Austin Road.` },
     { t: 'Highway 99 through Stockton', at: [[99, 17], [99, 19], [99, 20]], p: () => `Three hotspots sit close together, from Golden Gate Avenue up to Waterloo Road, where Highways 4, 26 and 88 all meet Highway 99. They had ${n([99, 17], [99, 19], [99, 20])} crashes.` },
@@ -68,7 +68,7 @@ window.Map3D = (() => {
     for (const r of [5, 99]) for (const [mile, t, kind, lat, lon] of P.crossings[r]) place(t, kind === 'river' ? 'river' : 'street', lat, lon, (d, far) => far < (selected ? 1.5 : d * .33) && d < (kind === 'highway' ? 30 : 17), .06);
     for (const r of [5, 99]) for (const at of [.03, .66]) { const road = D.road[r], p = road[at < .1 ? road.length - 4 : Math.round(road.length * (r === 5 ? .2 : .24))]; place(String(r), 'shield', p[1], p[2], d => at < .1 ? d > 24 : d > 20 && d < 70, .3); }
     for (const [t, lat, lon] of [['205', 37.7655, -121.42], ['580', 37.62, -121.36], ['120', 37.785, -121.25], ['4', 37.945, -121.12], ['26', 38.0, -121.13], ['88', 38.09, -121.1], ['12', 38.115, -121.42], ['132', 37.665, -121.25]]) place(t, 'minor', lat, lon, d => d < 64, .06);
-    $('dotKey3d').querySelector('.key').append(...WORDS.map(([t], i) => { const s = make('i'); s.style.background = CRASH[i]; return make('span', {}, s, t); }));
+    $('dotKey3d').querySelector('.key').append(...WORDS.map((t, i) => { const s = make('i'); s.style.background = CRASH[i]; return make('span', {}, s, t); }));
     pointer(); bar(); search(); $('reset').onclick = reset; $('south').onclick = () => step(-1); $('north').onclick = () => step(1); new ResizeObserver(size).observe($('gl')); size(); listeners.push(update);
     ready = true; renderer.setAnimationLoop(frame);
   }
@@ -117,7 +117,7 @@ window.Map3D = (() => {
     if (selected && !selected.userData.now) selected = null;
     wide.visible = !selected; slim.visible = !!selected; for (const m of cols) m.visible = !!m.userData.now && !selected;
     if (blocks) { scene.remove(blocks); blocks.traverse(b => b.geometry?.dispose()); blocks = null; } if (!selected) return;
-    blocks = new T.Group(); const g = selected.userData.g, steps = Array.from({ length: 21 }, (_, i) => onRoad(g.route, g.seg + g.len * i / 20).slice(0, 2)); blocks.add(ribbons([steps], .1, .032, '#1d1d1f')); const stack = {}, geo = new T.BoxGeometry(.036, .026, .036);
+    blocks = new T.Group(); const g = selected.userData.g, steps = Array.from({ length: 21 }, (_, i) => onRoad(g.route, g.seg + g.len * i / 20).slice(0, 2)); blocks.add(ribbons([steps], .1, .032, '#1b1c1e')); const stack = {}, geo = new T.BoxGeometry(.036, .026, .036);
     const list = compute().crashes.filter(c => c[0] === g.route && Math.abs(c[10] - g.seg - g.len / 2) < 1.6).sort((a, b) => b[3] - a[3]);
     const mats = [0, 1].map(dim => CRASH.map(c => new T.MeshStandardMaterial({ color: c, roughness: .6, transparent: !!dim, opacity: dim ? .28 : 1 })));
     for (const c of list) { const bin = Math.round(c[10] / .04) * .04, [x, z, a] = onRoad(g.route, bin), side = c[11] === 1 ? 1 : c[11] === 2 ? -1 : 0, key = bin.toFixed(2) + side, i = stack[key] = (stack[key] || 0) + 1;
@@ -151,7 +151,7 @@ window.Map3D = (() => {
   function pointer() {
     const ray = new T.Raycaster(), c = $('gl'); let down = null;
     const pick = e => { const b = c.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera); return ray.intersectObjects(blocks ? blocks.children.filter(b => b.userData.crash) : cols.filter(m => m.visible))[0]?.object; };
-    c.onpointermove = e => { if (e.buttons) return hideTip(); const m = pick(e); c.style.cursor = m ? 'pointer' : 'grab'; if (!m) return hideTip(); const k = m.userData.crash; if (k) tip(e, WORDS[k[3]][0], crashLines(k)); else tip(e, m.userData.g.where.title, segLines(m.userData.now)); };
+    c.onpointermove = e => { if (e.buttons) return hideTip(); const m = pick(e); c.style.cursor = m ? 'pointer' : 'grab'; if (!m) return hideTip(); const k = m.userData.crash; if (k) tip(e, WORDS[k[3]], crashLines(k)); else tip(e, m.userData.g.where.title, segLines(m.userData.now)); };
     c.onpointerleave = hideTip; c.onpointerdown = e => { down = [e.clientX, e.clientY]; };
     c.onpointerup = e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const m = pick(e); if (!m) return; const k = m.userData.crash; if (k && (k[0] !== selected.userData.g.route || k[1] === selected.userData.g.seg)) return; choose(k ? column(k[0], k[1]) : m); } };
   }
@@ -176,7 +176,7 @@ window.Map3D = (() => {
       const name = c[1].length > 17 ? (c[1].split(' / ').find(s => !s.startsWith('Hwy')) || c[1]).replace('Martin Luther King Jr', 'MLK') .replace('Stockton Deep Water', 'Deep Water') : c[1]; el(svg, 'text', { x: W - 119, y: ty, class: river ? '' : 'b' }, name); }
     el(svg, 'line', { x1: mid, x2: mid, y1: 18, y2: H - 4, stroke: '#3a3a3e', 'stroke-width': 7 });
     const list = compute().crashes.filter(c => c[0] === g.route && c[1] === g.seg).sort((p, q) => p[3] - q[3]), stack = {}, bin = c => Math.round(c[10] / .05) + (c[11] === 2 ? 'S' : 'N'), size = {}; list.forEach(c => { size[bin(c)] = (size[bin(c)] || 0) + 1; });
-    for (const c of list) { const k = bin(c), i = stack[k] = (stack[k] || 0) + 1, side = c[11] === 2 ? -1 : 1, room = side < 0 ? 78 : W - 128 - mid - 6, step = Math.min(7.5, room / size[k]); const m = el(svg, 'circle', { cx: mid + side * (3 + i * step), cy: y(Math.min(g.seg + g.len, Math.max(g.seg, parseInt(k) * .05))), r: 3.3, fill: CRASH[c[3]], stroke: '#fff', 'stroke-width': .7 }); hover(m, WORDS[c[3]][0], () => crashLines(c)); }
+    for (const c of list) { const k = bin(c), i = stack[k] = (stack[k] || 0) + 1, side = c[11] === 2 ? -1 : 1, room = side < 0 ? 78 : W - 128 - mid - 6, step = Math.min(7.5, room / size[k]); const m = el(svg, 'circle', { cx: mid + side * (3 + i * step), cy: y(Math.min(g.seg + g.len, Math.max(g.seg, parseInt(k) * .05))), r: 3.3, fill: CRASH[c[3]], stroke: '#fff', 'stroke-width': .7 }); hover(m, WORDS[c[3]], () => crashLines(c)); }
   }
   function cluster(g) {      // the cross street with the most crashes right around it
     const list = compute().crashes.filter(c => c[0] === g.route && c[1] === g.seg), seen = g.where.inside.filter(isRoad), best = (seen.length ? seen : g.where.inside).map(c => [near(g.route, c[0], list), c[1], c[2]]).sort((a, b) => b[0] - a[0])[0];
@@ -184,7 +184,7 @@ window.Map3D = (() => {
   }
   function card() {
     $('south').hidden = $('north').hidden = !selected; $('south').disabled = !beside(-1); $('north').disabled = !beside(1); $('panel').scrollTop = 0;
-    $('mileKey').hidden = !!selected; $('mileNote').textContent = onlyCount() ? 'Taller means more crashes. There are too few of these to score miles fairly.' : 'Taller means more crashes. Color shows how each mile compares with average, after allowing for truck traffic.'; $('dotKey3d').hidden = !selected; const c = $('card'), h = make('h2'), p = make('p'), b = make('div', { className: 'btns' }); c.replaceChildren();
+    $('mileKey').hidden = !!selected; $('mileNote').textContent = onlyCount() ? 'Taller means more crashes. There are too few of these to score miles fairly.' : 'Taller means more crashes. Color compares each mile with average for its truck traffic.'; $('dotKey3d').hidden = !selected; const c = $('card'), h = make('h2'), p = make('p'), b = make('div', { className: 'btns' }); c.replaceChildren();
     if (selected) {
       const g = selected.userData.now, bad = compute({ ...state, sev: state.sev === 'damage' ? 'damage' : 'severe' }).crashes.filter(k => k[0] === g.route && k[1] === g.seg && k[3] < 2).length, mid = D.road[g.route].find(q => q[0] >= g.where.main?.[0] || !g.where.main && q[0] >= g.seg + .5) || D.road[g.route].at(-1);
       h.textContent = g.where.title; p.textContent = g.where.text; const zoom = make('div', { id: 'zoom' }), dl = make('dl'), stat = (v, t) => dl.append(make('div', {}, make('dt', { textContent: t }), make('dd', { textContent: v })));
@@ -196,7 +196,7 @@ window.Map3D = (() => {
     } else if (tour >= 0) {
       h.textContent = TOUR[tour].t; p.textContent = TOUR[tour].p(); const back = button('Back', () => go(tour - 1)); back.disabled = !tour;
       b.append(back, tour < TOUR.length - 1 ? button('Next', () => go(tour + 1), true) : button('Finish', reset, true), make('span', { textContent: `${tour + 1} of ${TOUR.length}` })); c.append(h, p, b);
-    } else { h.textContent = 'Every mile, side by side'; p.textContent = 'Select a column to zoom in and see exactly where on the road each crash was. Or take the tour for the main findings.'; b.append(button('Start the tour', () => go(0), true)); c.append(h, p, b); }
+    } else { h.textContent = 'Every mile, side by side'; p.textContent = 'Select a column to see where on that mile each crash happened, or take the tour of the main findings.'; b.append(button('Start the tour', () => go(0), true)); c.append(h, p, b); }
   }
   // Back to the whole county from anywhere. The highway, year and crash filters stay as they were.
   function reset() {
@@ -221,6 +221,6 @@ window.Map3D = (() => {
   addEventListener('keydown', e => { if (e.key === 'Tab') document.body.classList.add('tabbing'); }); addEventListener('pointerdown', () => document.body.classList.remove('tabbing'));
   addEventListener('keydown', e => { if ($('view-map').hidden) return; if (e.key === 'Escape') return reset(); if (e.target.closest?.('input')) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; if (selected) step(d); else if (tour >= 0 && TOUR[tour + d]) go(tour + d); });
   function start() { if (ready) return; try { build(); update(compute()); } catch (err) { console.error(err); $('card').textContent = 'This browser could not start the 3D view. The overview page has all the same numbers.'; } }
-  return { start, select: (r, s) => { start(); if (!ready) return; state.route = state.route === 'all' || +state.route === r ? state.route : 'all'; choose(column(r, s)); }, go, debug: () => ({ frame, renderer, camera, controls }) };
+  return { start, mile: () => selected && `${selected.userData.g.route}-${selected.userData.g.seg}`, select: (r, s) => { start(); if (!ready) return; state.route = state.route === 'all' || +state.route === r ? state.route : 'all'; choose(column(r, s)); }, go, debug: () => ({ frame, renderer, camera, controls }) };
 })();
 route();

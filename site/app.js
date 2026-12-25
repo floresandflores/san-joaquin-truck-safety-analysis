@@ -11,8 +11,8 @@ const listeners = [], MONTHS = ['January', 'February', 'March', 'April', 'May', 
 // Column 11 is the side of the highway: 1 northbound, 2 southbound, 0 not given.
 D.crashes.forEach((c, i) => { c[11] = +P.direction[i]; });
 const TEST = { all: () => true, hurt: v => v < 3, severe: v => v < 2, damage: v => v === 3 };
-const TESTBAD = c => TEST.severe(c[3]);
-const TYPES = { 'Side swipe': ['Sideswipe', 'Two vehicles scrape side to side'], 'Rear end': ['Rear-end', 'One vehicle hits the one in front'], 'Hit object': ['Hit an object', 'Such as a barrier or debris'], Broadside: ['T-bone', 'Front of one hits the side of another'], Overturned: ['Rolled over', 'A vehicle tipped onto its side or roof'], 'Head-on': ['Head-on', 'Front to front'], Other: ['Other', 'Anything else'], 'Vehicle/pedestrian': ['Hit a person', 'Someone on foot'] };
+const isBad = c => TEST.severe(c[3]);
+const TYPES = { 'Side swipe': ['Sideswipe', 'Two vehicles scrape side to side'], 'Rear end': ['Rear-end', 'One vehicle hits the one in front'], 'Hit object': ['Hit an object', 'Such as a barrier or debris'], Broadside: ['T-bone', 'Front of one hits the side of another'], Overturned: ['Rolled over'], 'Head-on': ['Head-on'], Other: ['Other'], 'Vehicle/pedestrian': ['Hit a person'] };
 const LIGHT = ['Daylight', 'Sunrise or sunset', 'Dark, with street lights', 'Dark, no lights'];
 
 // ---------- Where is it? ----------
@@ -52,7 +52,7 @@ const onlyCount = () => state.sev === 'severe', byRate = () => state.measure ===
 const paint = g => onlyCount() ? (g.n ? '#d63a00' : CLASSES[0][0]) : CLASSES[g.level][0];
 const fair = g => g.n >= 5 && !onlyCount();
 const times = v => v.toFixed(1) + '×';
-const KIND = { all: 'crashes involving trucks', hurt: 'crashes with an injury', severe: 'crashes with a death or severe injury', damage: 'crashes with damage only' };
+const KIND = { all: 'crashes involving trucks', hurt: 'crashes with an injury', severe: 'crashes that killed or badly hurt someone', damage: 'crashes with damage only' };
 function ranked(r, k = 9) {      // the ranking on the overview, and the numbered pins on its map
   if (isDefault()) return r.segs.filter(g => g.hot).sort((a, b) => b.now - a.now);
   if (onlyCount()) return r.segs.filter(g => g.n > 1).sort((a, b) => b.n - a.n || b.now - a.now).slice(0, k);
@@ -61,21 +61,21 @@ function ranked(r, k = 9) {      // the ranking on the overview, and the numbere
 
 // ---------- Controls ----------
 function group(host, key, options, label) {
-  const div = make('div', { className: 'seg' }); div.setAttribute('role', 'group'); div.setAttribute('aria-label', label);
+  const div = make('div', { className: 'seg' }); div.dataset.for = key; div.setAttribute('role', 'group'); div.setAttribute('aria-label', label);
   for (const [v, text] of options) { const b = make('button', { textContent: text, onclick: () => set(key, v) }); b.dataset.v = v; b.dataset.k = key; div.append(b); }
   host.append(div); return div;
 }
 // Buttons on a wide screen and a dropdown on a narrow one, so no choice is ever cut off. style.css shows one of the two.
 function choice(host, key, options, label) {
   group(host, key, options, label); const s = make('select', { className: 'pick', onchange: () => set(key, s.value) }, ...options.map(([v, text]) => make('option', { value: v, textContent: text === 'Both' ? 'Both highways' : text })));
-  s.dataset.pick = key; s.setAttribute('aria-label', label); host.append(s);
+  s.dataset.pick = s.dataset.for = key; s.setAttribute('aria-label', label); host.append(s);
 }
 function filters(host) {
   choice(host, 'route', [['all', 'Both'], ['99', 'Highway 99'], ['5', 'I-5']], 'Highway');
   choice(host, 'year', [['all', 'All years'], ...YEARS.map(y => [String(y), String(y)])], 'Year');
   choice(host, 'sev', [['all', 'All crashes'], ['hurt', 'Any injury'], ['severe', 'Killed or badly hurt'], ['damage', 'Damage only']], 'How serious');
 }
-function set(key, v) { state[key] = v; draw(); }
+function set(key, v) { state[key] = v; draw(); $('said').textContent = `${fmt(compute().crashes.length)} ${KIND[state.sev]}`; }
 function tip(e, title, lines) {
   const t = $('tip'); t.replaceChildren(make('b', { textContent: title }), ...lines.map(l => make('div', { textContent: l }))); t.hidden = false;
   t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = Math.max(8, e.clientY - t.offsetHeight - 14) + 'px';
@@ -114,24 +114,25 @@ function flat(r) {      // the small map: every mile colored, with the ranked mi
   for (const k of [99, 5]) { const p = D.road[k].at(-9), [x, y] = pt(p[1], p[2]); shield(k, 34, svg, x - 17, y - 24); }
   const used = [];
   ranked(r).forEach((g, i) => { let [x, y] = mid[g.route + '-' + g.seg]; const [x0, y0] = [x, y], side = g.route === 99 ? 1 : -1; x += side * 25; while (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 24)) { x += side * 12; if (x > W - 2 || x < 2) { x = x0 + side * 25; y += 24; } } used.push([x, y]);
-    el(svg, 'line', { x1: x0, y1: y0, x2: x, y2: y, stroke: '#1d1d1f', 'stroke-width': 1.5, style: 'pointer-events:none' }); const c = el(svg, 'circle', { cx: x, cy: y, r: 11, fill: '#1d1d1f', stroke: '#fff', 'stroke-width': 2, style: 'cursor:pointer' }); el(svg, 'text', { x, y: y + 4.5, 'text-anchor': 'middle', style: 'fill:#fff;font-weight:600;font-size:13px;pointer-events:none' }, i + 1); hover(c, g.where.title, () => segLines(g)); c.onclick = () => openOnMap(g); });
+    el(svg, 'line', { x1: x0, y1: y0, x2: x, y2: y, stroke: '#1b1c1e', 'stroke-width': 1.5, style: 'pointer-events:none' }); const c = el(svg, 'circle', { cx: x, cy: y, r: 11, fill: '#1b1c1e', stroke: '#fff', 'stroke-width': 2, style: 'cursor:pointer' }); el(svg, 'text', { x, y: y + 4.5, 'text-anchor': 'middle', style: 'fill:#fff;font-weight:600;font-size:13px;pointer-events:none' }, i + 1); hover(c, g.where.title, () => segLines(g)); c.onclick = () => openOnMap(g); });
 }
 function rank(r) {
   const list = ranked(r), hotSum = list.reduce((a, g) => a + g.n, 0);
   $('rankTitle').textContent = isDefault() ? `The ${list.length} hotspot miles` : onlyCount() ? 'Miles with the most of these crashes' : 'Highest miles in this selection';
-  $('rankNote').textContent = !list.length ? 'Too few crashes in this selection to rank miles fairly.' : isDefault() ? '“3×” means three times as many crashes as average for the same amount of truck driving. Strong hotspots passed two stricter tests, likely ones passed one, and a borderline one passed neither, so luck is harder to rule out.' : onlyCount() ? 'With so few on any one mile, luck plays a big part here.' : 'Smaller selections jump around more, so treat the order as a rough guide.';
-  $('mapNote').textContent = list.length ? `The numbered miles hold ${Math.round(hotSum / r.crashes.length * 100)}% of these crashes.` : 'Pick a wider selection to see ranked miles.';
-  $('rank').replaceChildren(...list.map((g, i) => make('li', {}, make('button', { onclick: () => openOnMap(g) }, make('span', { className: 'no', textContent: i + 1 }), shield(g.route, 34), make('b', { textContent: g.where.title }), make('em', { textContent: onlyCount() ? g.n : times(g.x) }), make('small', {}, HWY[g.route], ...(isDefault() ? [sureness(g)] : [])), make('small', { textContent: onlyCount() ? 'crashes' : `${g.n} crashes` })))));
+  $('rankNote').replaceChildren(...(!list.length ? ['Too few crashes in this selection to rank miles fairly.'] : isDefault() ? ['“3×” means three times as many crashes as average for the same amount of truck driving. The bars show how sure each one is. ', make('a', { href: '#about', textContent: 'See how that was tested' })] : [onlyCount() ? 'With so few on any one mile, luck plays a big part here.' : 'Smaller selections jump around more, so treat the order as a rough guide.']));
+  $('mapNote').textContent = !list.length ? 'Pick a wider selection to see ranked miles.' : isDefault() ? '' : `The numbered miles hold ${Math.round(hotSum / r.crashes.length * 100)}% of these crashes.`;
+  $('rank').replaceChildren(...list.map((g, i) => make('li', {}, make('a', { href: mileLink(g) }, make('span', { className: 'no', textContent: i + 1 }), shield(g.route, 34), make('span', {}, make('b', { textContent: g.where.title }), make('small', {}, onlyCount() ? HWY[g.route] : `${g.n} crashes`, ...(isDefault() ? [sureness(g)] : []))), make('em', { textContent: onlyCount() ? g.n : times(g.x) })))));
 }
 // How well each hotspot held up in two stricter tests (sql/08_second_look.sql): strong passed both, likely passed one, borderline passed neither.
 const SURE = { strong: ['Strong', 3], likely: ['Likely', 2], borderline: ['Borderline', 1] };
 const sureness = g => make('span', { className: 'sure' }, ...[1, 2, 3].map(i => make('i', { className: i <= SURE[g.sure][1] ? 'on' : '' })), SURE[g.sure][0]);
 function strip(r) {      // both highways, mile by mile, on one shared scale
-  const host = $('strip'); host.replaceChildren(); const W = host.clientWidth, val = g => byRate() ? g.x : g.n, max = Math.max(1, ...r.segs.map(val)), H = W < 600 ? 130 : 160, x = m => m / 50 * W;
+  const host = $('strip'); host.replaceChildren(); const W = host.clientWidth, val = g => byRate() ? g.x : g.n, max = Math.max(1, ...r.segs.map(val)), FULL = W < 600 ? 130 : 160, x = m => m / 50 * W;
   for (const route of [99, 5]) {
     const segs = r.segs.filter(g => g.route === route); if (!segs.length) continue;
-    const svg = el(host, 'svg', { height: H + 80, role: 'img', 'aria-label': `${HWY[route]}, each mile from south to north` }), base = H + 32, y = v => v / max * (H - 24), end = x(segs.length);
-    shield(route, 28, svg, 0, -6); el(svg, 'text', { x: 36, y: 14, class: 'b', style: 'font:700 19px var(--head)' }, HWY[route]); pavement(svg, end, base + 2);
+    const H = 24 + Math.max(1, ...segs.map(val)) / max * (FULL - 24);      // same scale for both, but no empty space above the shorter one
+    const svg = el(host, 'svg', { height: H + 80, role: 'img', 'aria-label': `${HWY[route]}, each mile from south to north` }), base = H + 32, y = v => v / max * (FULL - 24), end = x(segs.length);
+    shield(route, 28, svg, 0, -6); el(svg, 'text', { x: 36, y: 14, class: 'name' }, HWY[route]); pavement(svg, end, base + 2);
     const pick = [...segs].sort((a, b) => val(b) - val(a)).slice(0, W < 600 ? 1 : 3), used = [];
     for (const g of segs) {
       const h = Math.max(2, y(val(g))), w = Math.max(3, W / 50 - 3); el(svg, 'path', { d: topBar(x(g.seg), base - h, w, h), fill: paint(g) });
@@ -141,35 +142,34 @@ function strip(r) {      // both highways, mile by mile, on one shared scale
     for (const g of pick) { if (!val(g)) continue; const px = x(g.seg), text = `${g.where.title}  ${byRate() ? times(g.x) : g.n}`, w = text.length * 7.3, flip = px + w > W, a = flip ? px + W / 50 - w : px, b = a + w; if (used.some(u => a < u[1] + 10 && b > u[0] - 10)) continue; used.push([a, b]); el(svg, 'text', { x: a, y: base - y(val(g)) - 8, class: 'b halo', style: 'pointer-events:none' }, text); }
     let last = -99; for (const [m, t] of AXIS[route]) { const tail = m > segs.length - 2, px = Math.min(x(m), end), w = t.length * 7.2, a = tail ? px - w : px; if (a < last + 10) continue; last = a + w; el(svg, 'text', { x: px, y: base + 35, 'text-anchor': tail ? 'end' : 'start' }, t); }
   }
-  $('stripTitle').textContent = 'Every mile, south to north';
-  $('stripNote').textContent = byRate() ? `Each bar is one mile of highway. Taller means more crashes than you would expect for its truck traffic. The average works out to one crash for every ${(1e8 / r.average / 1e6).toFixed(1)} million miles trucks drive.` : 'Each bar is one mile of highway. Taller means more crashes. ' + (onlyCount() ? 'There are too few of these to compare miles fairly.' : 'Busy miles look worse here simply because more trucks use them.');
+  $('stripKey').hidden = byRate() || onlyCount();      // against average, height already says what the colors say
+  $('stripNote').textContent = byRate() ? `Each bar is one mile. Taller means more crashes for the amount of truck traffic. The average is one crash for every ${(1e8 / r.average / 1e6).toFixed(1)} million miles trucks drive.` : 'Each bar is one mile. Taller means more crashes. ' + (onlyCount() ? 'There are too few of these to compare miles fairly.' : 'Busy miles look worse here simply because more trucks use them.');
 }
 function dark() {      // always all years and both highways, because the worst crashes are too few to split up
-  const isDark = c => c[8] > 1, bad = D.crashes.filter(TESTBAD), part = l => l.filter(isDark).length / l.length * 100, rate = l => l.filter(TESTBAD).length / l.length;
+  const isDark = c => c[8] > 1, bad = D.crashes.filter(isBad), part = l => l.filter(isDark).length / l.length * 100, rate = l => l.filter(isBad).length / l.length;
   const night = D.crashes.filter(isDark), rest = D.crashes.filter(c => !isDark(c)), a = Math.round(part(D.crashes)), b = Math.round(part(bad)), more = rate(night) / rate(rest);
   $('darkTitle').textContent = `The dark has ${a}% of the crashes, but ${b}% of the worst ones`;
-  $('darkNote').textContent = `A crash in the dark was about ${['', 'as', 'twice as', 'three times as', 'four times as'][Math.round(more)]} likely to kill or badly hurt someone.`;
+  $('darkNote').textContent = `A crash in the dark was about ${['', 'as', 'twice as', 'three times as', 'four times as'][Math.round(more)]} likely to kill or badly hurt someone. That doesn’t prove the dark is the reason. Speed, tired drivers and emptier roads could play a part. Sunrise and sunset count as light.`;
   $('darkBars').replaceChildren(...[['All crashes', a], ['Killed or badly hurt someone', b]].map(([t, v]) => { const i = make('i', { textContent: `${v}% in the dark` }); i.style.width = v + '%'; return make('div', { className: 'night' }, make('span', { textContent: t }), make('div', {}, i, make('em', { textContent: `${100 - v}%` + ' in the light' }))); }));
-  $('darkFine').textContent = `Counts all ${fmt(D.crashes.length)} crashes from 2020 to 2024, including the ${bad.length} that killed or badly hurt someone. Sunrise and sunset count as light. This does not prove the dark is the reason. Speed, tired drivers and emptier roads could play a part too.`;
 }
 function next() {
   // The worst single mile on Highway 99 starts at 4.6, across two of the fixed miles. sql/08_second_look.sql finds it by sliding a one-mile window.
   const from = 46, inside = D.crashes.filter(c => { const t = Math.floor(c[10] * 10 + 1e-4); return c[0] === 99 && t >= from && t < from + 10; }).length, seg = (r, s) => D.segments.find(g => g.route === r && g.seg === s), sum = g => g.miles.reduce((a, b) => a + b);
-  const x = inside * 1e8 / (sum(seg(99, 4)) * .4 + sum(seg(99, 5)) * .6) / compute({ route: 'all', year: 'all', sev: 'all' }).average, bad = D.crashes.filter(TESTBAD), [, , lit, unlit] = tally({ crashes: D.crashes }, 8, LIGHT), south = bad.filter(c => c[0] === 5 && c[1] >= 15 && c[1] < 25).length;
-  const item = (h, p, text, go) => make('li', {}, make('h3', { textContent: h }), make('p', { textContent: p }), make('button', { className: 'btn', textContent: text, onclick: go }));
+  const x = inside * 1e8 / (sum(seg(99, 4)) * .4 + sum(seg(99, 5)) * .6) / compute({ route: 'all', year: 'all', sev: 'all' }).average, bad = D.crashes.filter(isBad), [, , lit, unlit] = tally({ crashes: D.crashes }, 8, LIGHT), south = bad.filter(c => c[0] === 5 && c[1] >= 15 && c[1] < 25).length;
+  const item = (h, p, text, go) => make('li', {}, make('h3', { textContent: h }), make('p', { textContent: p }), make('a', { className: 'btn', textContent: text, href: go }));
   $('next').replaceChildren(
-    item('One mile of Highway 99 in Manteca', `${inside} crashes fall within a single mile around Austin Road, just south of Highway 120. That is about ${Math.round(x)} times the average. What is different about that mile?`, 'See it on the map', () => openOnMap(seg(99, 4))),
-    item('What changes after dark', `Street lights alone do not explain it. In the dark, ${lit.share.toFixed(0)} of every 100 crashes with street lights on killed or badly hurt someone, against ${unlit.share.toFixed(0)} of every 100 with no working lights. Those come from only ${lit.bad} and ${unlit.bad} crashes, so what else is different at night?`, 'See the severity page', () => { location.hash = 'severity'; }),
-    item('I-5 from Lathrop into south Stockton', `${south} of the ${bad.length} worst crashes were in these ten miles, more than in any ten miles of Highway 99. Do they have anything in common?`, 'See it on the map', () => openOnMap(seg(5, 20))));
+    item('One mile of Highway 99 in Manteca', `${inside} crashes fall within a single mile around Austin Road, just south of Highway 120. That is about ${Math.round(x)} times the average. What is different about that mile?`, 'See it on the map', mileLink(seg(99, 4))),
+    item('What changes after dark', `Street lights alone do not explain it. With them on, ${lit.share.toFixed(0)} of every 100 crashes killed or badly hurt someone, against ${unlit.share.toFixed(0)} of every 100 with no lights. Those come from only ${lit.bad} and ${unlit.bad} crashes, so what else is different at night?`, 'See the severity page', '#severity'),
+    item('I-5 from Lathrop into south Stockton', `${south} of the ${bad.length} worst crashes were in these ten miles, more than in any ten miles of Highway 99. Do they have anything in common?`, 'See it on the map', mileLink(seg(5, 20))));
 }
 function versus() {      // always all years and all crashes, so both cards count the same thing
   const X = Object.fromEntries(D.exposure.map(e => [e.route, e]));
-  const card = (h, p, v99, v5) => { const m = Math.max(v99, v5) || 1; return make('div', { className: 'card' }, make('h3', { textContent: h }), make('p', { textContent: p }), ...[[99, v99], [5, v5]].map(([k, v]) => { const i = make('i'); i.style.width = v / m * 100 + '%'; return make('div', { className: 'vs' + (v === m ? ' top' : '') }, make('span', { textContent: HWY[k] }), make('div', {}, i), make('em', { textContent: v.toFixed(1) })); })); };
+  const card = (h, p, v99, v5) => { const m = Math.max(v99, v5) || 1; return make('div', {}, make('h3', { textContent: h }), make('p', { textContent: p }), ...[[99, v99], [5, v5]].map(([k, v]) => { const i = make('i'); i.style.width = v / m * 100 + '%'; return make('div', { className: 'vs' + (v === m ? ' top' : '') }, make('span', { textContent: HWY[k] }), make('div', {}, i), make('em', { textContent: v.toFixed(1) })); })); };
   const a = [X[99].per_100m_truck_miles, X[5].per_100m_truck_miles], b = [X[99].per_100m_vehicle_miles, X[5].per_100m_vehicle_miles], win = v => v[0] > v[1] ? 'Highway 99 is higher' : 'I-5 is higher';
-  $('versus').replaceChildren(card(`Counting only truck traffic: ${win(a)}`, 'Crashes per 100 million miles driven by trucks', ...a), card(`Counting all traffic: ${win(b)}`, 'Crashes per 100 million miles driven by every vehicle', ...b));
-  $('versusNote').textContent = `Both use all crashes from 2020 to 2024. I-5 carries more trucks, about ${fmt(X[5].trucks_per_day)} a day against ${fmt(X[99].trucks_per_day)} on Highway 99.`;
-  fillTable('expoTable', [['2020 to 2024, all crashes'], ['Highway 99', 'n'], ['I-5', 'n']], [['Miles of highway', k => X[k].road_miles.toFixed(0)], ['Crashes involving trucks', k => fmt(X[k].crashes)], ['Crashes where someone was killed or badly hurt', k => X[k].fatal_or_severe], ['Miles driven by trucks', k => fmt(X[k].million_truck_miles) + ' million'],
-    ['Trucks as a share of all traffic', k => Math.round(X[k].million_truck_miles / X[k].million_vehicle_miles * 100) + '%'], ['Crashes per 100 million truck miles', k => X[k].per_100m_truck_miles.toFixed(1)], ['Killed or badly hurt, per 100 million truck miles', k => X[k].severe_per_100m_truck_miles.toFixed(1)]].map(([t, f]) => [t, f(99), f(5)]));
+  $('versus').replaceChildren(card(`Counting truck traffic, ${win(a)}`, 'Crashes per 100 million miles driven by trucks', ...a), card(`Counting all traffic, ${win(b)}`, 'Crashes per 100 million miles driven by every vehicle', ...b));
+  $('versusNote').textContent = `It depends on how you count, so this project does not call either one more dangerous. I-5 carries more trucks, about ${fmt(X[5].trucks_per_day)} a day against ${fmt(X[99].trucks_per_day)} on Highway 99.`;
+  fillTable('expoTable', [['2020 to 2024, all crashes'], ['Highway 99', 'n'], ['I-5', 'n']], [['Miles of highway', k => X[k].road_miles.toFixed(0)], ['Crashes involving trucks', k => fmt(X[k].crashes)], ['Crashes where someone was killed or badly hurt', k => X[k].fatal_or_severe],  ['Those crashes per 100 million miles driven by trucks', k => X[k].severe_per_100m_truck_miles.toFixed(1)],
+    ['Miles driven by trucks', k => fmt(X[k].million_truck_miles) + ' million'], ['Trucks as a share of all traffic', k => Math.round(X[k].million_truck_miles / X[k].million_vehicle_miles * 100) + '%']].map(([t, f]) => [t, f(99), f(5)]));
 }
 function fillTable(id, heads, rows) {      // heads: [text, class]
   const line = (cells, tag) => make('tr', {}, ...cells.map((c, i) => make(tag, { className: heads[i][1] || '' }, c instanceof Node ? c : String(c))));
@@ -177,8 +177,9 @@ function fillTable(id, heads, rows) {      // heads: [text, class]
 }
 function table(r) {
   const min = isDefault() ? 10 : onlyCount() ? 2 : 5, list = r.segs.filter(g => g.n >= min).sort((a, b) => onlyCount() ? b.n - a.n || b.now - a.now : b.now - a.now).slice(0, 12);
+  $('tableTitle').textContent = `See the numbers for the top ${list.length} miles`; $('tableTitle').parentNode.hidden = !list.length;
   $('tableNote').textContent = `The rate is crashes per 100 million miles driven by trucks. Only miles with at least ${min} crashes are listed.` + (isDefault() ? ' The likely range shows how much luck could move the rate.' : '');
-  fillTable('table', [['Location'], ['Crashes', 'n'], ['Against average', 'n'], ['Rate', 'n x'], ['Likely range', 'n x']], list.map(g => [make('span', {}, make('button', { textContent: g.where.title, onclick: () => openOnMap(g) }), make('small', { textContent: HWY[g.route] })), g.n, fair(g) ? times(g.x) : 'Too few', g.now.toFixed(state.sev === 'severe' ? 1 : 0), isDefault() ? `${g.low.toFixed(0)} to ${g.high.toFixed(0)}` : 'All crashes only']));
+  fillTable('table', [['Location'], ['Crashes', 'n'], ['Against average', 'n'], ['Rate', 'n x'], ['Likely range', 'n x']], list.map(g => [make('span', {}, make('a', { textContent: g.where.title, href: mileLink(g) }), make('small', { textContent: HWY[g.route] })), g.n, fair(g) ? times(g.x) : 'Too few', g.now.toFixed(state.sev === 'severe' ? 1 : 0), isDefault() ? `${g.low.toFixed(0)} to ${g.high.toFixed(0)}` : 'All crashes only']));
 }
 
 // ---------- Patterns ----------
@@ -189,15 +190,15 @@ function heat(r) {
   const mix = t => { const p = t * 3, i = Math.min(2, Math.floor(p)); return `rgb(${stops[i].map((f, j) => Math.round(f + (stops[i + 1][j] - f) * (p - i)))})`; }, svg = el(host, 'svg', { height: ch * 7 + 28, role: 'img', 'aria-label': 'Crashes by weekday and time of day' });
   let best = [0, 0, -1];
   n.forEach((row, d) => { el(svg, 'text', { x: 0, y: d * ch + 24 }, W < 600 ? D.days[d].slice(0, 3) : D.days[d]);
-    row.forEach((v, b) => { if (v > best[2]) best = [d, b, v]; const c = el(svg, 'rect', { x: left + b * cw, y: d * ch, width: cw - 3, height: ch - 3, rx: 6, fill: mix(v / max) }); if (W >= 600) el(svg, 'text', { x: left + b * cw + cw / 2 - 1.5, y: d * ch + 24, 'text-anchor': 'middle', style: `fill:${v / max > .75 ? '#fff' : '#1d1d1f'};pointer-events:none` }, v); hover(c, `${D.days[d]}, ${clock(b * 2)} to ${clock(b * 2 + 2)}`, () => [`${v} crashes`]); }); });
+    row.forEach((v, b) => { if (v > best[2]) best = [d, b, v]; const c = el(svg, 'rect', { x: left + b * cw, y: d * ch, width: cw - 3, height: ch - 3, rx: 6, fill: mix(v / max) }); if (W >= 600) el(svg, 'text', { x: left + b * cw + cw / 2 - 1.5, y: d * ch + 24, 'text-anchor': 'middle', style: `fill:${v / max > .845 ? '#fff' : '#000'};pointer-events:none` }, v); hover(c, `${D.days[d]}, ${clock(b * 2)} to ${clock(b * 2 + 2)}`, () => [`${v} crashes`]); }); });
   for (let b = 0; b < 12; b += 3) el(svg, 'text', { x: left + b * cw, y: ch * 7 + 20 }, clock(b * 2)[0].toUpperCase() + clock(b * 2).slice(1));
   const N = r.crashes.length, week = r.crashes.filter(c => c[7] < 5).length;
   $('heatTitle').textContent = N ? `Busiest time: ${D.days[best[0]]}, ${clock(best[1] * 2)} to ${clock(best[1] * 2 + 2)}` : 'No crashes in this selection';
-  $('heatNote').textContent = N ? `${Math.round(week / N * 100)}% happened Monday to Friday. Each square is a two-hour block, and darker means more crashes.` : '';
+  $('heatNote').textContent = N ? `${Math.round(week / N * 100)}% happened Monday to Friday. Darker means more crashes.` : '';
 }
 function columns(host, list, H, label) {      // simple column chart: [short name, value, tooltip title, tooltip lines, shown value]
   host.replaceChildren(); const W = host.clientWidth, max = Math.max(.1, ...list.map(v => v[1])), slot = W / list.length, w = Math.min(40, slot - 5), svg = el(host, 'svg', { height: H + 26, role: 'img', 'aria-label': label });
-  list.forEach(([name, v, title, lines, shown], i) => { const h = Math.max(2, v / max * (H - 26)), x = i * slot + (slot - w) / 2, best = v === max; el(svg, 'path', { d: topBar(x, H - h, w, h), fill: best ? '#1d1d1f' : '#b4b4ba' }); if (best || list.length < 6) el(svg, 'text', { x: x + w / 2, y: H - h - 7, 'text-anchor': 'middle', class: 'b' }, shown); el(svg, 'text', { x: x + w / 2, y: H + 20, 'text-anchor': 'middle' }, name); hover(el(svg, 'rect', { x: i * slot, y: 0, width: slot, height: H, fill: 'transparent' }), title, () => lines); });
+  list.forEach(([name, v, title, lines, shown], i) => { const h = Math.max(2, v / max * (H - 26)), x = i * slot + (slot - w) / 2, best = v === max; el(svg, 'path', { d: topBar(x, H - h, w, h), fill: best ? '#1b1c1e' : '#b4b4ba' }); if (best || list.length < 6) el(svg, 'text', { x: x + w / 2, y: H - h - 7, 'text-anchor': 'middle', class: 'b' }, shown); el(svg, 'text', { x: x + w / 2, y: H + 20, 'text-anchor': 'middle' }, name); hover(el(svg, 'rect', { x: i * slot, y: 0, width: slot, height: H, fill: 'transparent' }), title, () => lines); });
 }
 function months(r) {
   const ys = state.year === 'all' ? YEARS : [+state.year], n = MONTHS.map((_, i) => r.crashes.filter(c => c[6] === i + 1).length), rate = n.map((v, i) => v * 30 / ys.reduce((a, y) => a + new Date(y, i + 1, 0).getDate(), 0));
@@ -210,7 +211,7 @@ function years(r) {
 }
 function bars(id, list, unit) {      // [name, value, small print, tooltip lines]
   const max = Math.max(.01, ...list.map(v => v[1]));
-  $(id).replaceChildren(...list.map(([t, v, sub, lines]) => { const b = make('div'); b.style.width = Math.max(.5, v / max * 100) + '%'; const row = make('div', { className: 'row' + (v === max ? ' top' : '') }, make('span', {}, t, ...(sub ? [make('small', { textContent: sub })] : [])), make('span', {}, b), make('em', { textContent: unit === '%' ? v.toFixed(1) : fmt(v) })); row.style.cssText = ''; hover(row, t, () => lines); return row; }));
+  $(id).replaceChildren(...list.map(([t, v, sub, lines]) => { const b = make('div'); b.style.width = Math.max(.5, v / max * 100) + '%'; const row = make('div', { className: 'row' + (v === max ? ' top' : '') }, make('span', {}, t, ...(sub ? [make('small', { textContent: sub })] : [])), make('span', {}, b), make('em', { textContent: unit === '%' ? v.toFixed(1) : fmt(v) })); hover(row, t, () => lines); return row; }));
 }
 const tally = (r, col, names) => names.map((name, i) => { const a = r.crashes.filter(c => c[col] === i), bad = a.filter(c => c[3] < 2).length; return { name, n: a.length, bad, share: a.length ? bad / a.length * 100 : 0 }; });
 const share = (r, t) => [`${t.n} crashes`, `${r.crashes.length ? Math.round(t.n / r.crashes.length * 100) : 0} out of every 100 crashes`];
@@ -220,23 +221,22 @@ function kinds(r) {
 }
 
 // ---------- Severity ----------
-const FILL = ['#1d1d1f', '#d63a00', '#f7b98a', '#dcdce1'], WORDS = [['Someone died', ''], ['Someone was badly hurt', 'No one died'], ['Someone had a smaller injury', 'Anything from pain to visible injuries'], ['Only damage', 'No one was reported hurt']];
+const FILL = ['#1b1c1e', '#d63a00', '#f7b98a', '#dcdce1'], WORDS = ['Someone died', 'Someone was badly hurt', 'Someone had a smaller injury', 'Only damage'];
 function waffle() {      // 100 dots standing for all crashes, whatever the severity filter says
   const r = compute({ ...state, sev: 'all' }), N = r.crashes.length, n = [0, 1, 2, 3].map(s => r.crashes.filter(c => c[3] === s).length), exact = n.map(v => v / N * 100), dots = exact.map(Math.floor);
   while (dots.reduce((a, b) => a + b) < 100) { const i = exact.map((e, j) => e - dots[j]).reduce((b, v, j, a) => v > a[b] ? j : b, 0); dots[i]++; }
   $('sevHead').textContent = `In ${dots[3]} of every 100 crashes, no one was hurt`;
-  $('sevLede').textContent = `But ${n[0]} crashes killed someone and ${n[1]} more left someone badly hurt.`;
-  $('dots').setAttribute('aria-label', dots.map((d, i) => `${d} ${WORDS[i][0]}`).join(', ')); $('dots').replaceChildren(...dots.flatMap((d, s) => Array.from({ length: d }, () => { const i = make('i'); i.style.background = FILL[s]; return i; })));
-  $('dotKey').replaceChildren(...dots.map((d, s) => { const i = make('i'); i.style.background = FILL[s]; return make('div', {}, make('b', { textContent: d }), make('span', {}, i, WORDS[s][0], make('small', { textContent: `${fmt(n[s])} crashes in total` }))); }));
+  $('dots').setAttribute('aria-label', dots.map((d, i) => `${d} ${WORDS[i]}`).join(', ')); $('dots').replaceChildren(...dots.flatMap((d, s) => Array.from({ length: d }, () => { const i = make('i'); i.style.background = FILL[s]; return i; })));
+  $('dotKey').replaceChildren(...dots.map((d, s) => { const i = make('i'); i.style.background = FILL[s]; return make('div', {}, make('b', { textContent: d }), make('span', {}, i, WORDS[s], make('small', { textContent: `${fmt(n[s])} crashes in total` }))); }));
 }
 function severe() {      // one dot per crash, stacked where they share a mile
   const host = $('severe'); host.replaceChildren(); const r = compute({ ...state, sev: 'severe' }), W = host.clientWidth, R = W < 600 ? 3.4 : 7;
-  $('severeNote').textContent = r.crashes.length ? 'They are spread out much more evenly than crashes overall. Most miles have one or none.' : 'This selection has none.';
+  $('severeNote').textContent = r.crashes.length ? 'Much more spread out than crashes overall. Most miles have one or none.' : 'This selection has none.';
   for (const k of [99, 5]) {
     if (state.route !== 'all' && +state.route !== k) continue; const mine = r.crashes.filter(c => c[0] === k), stack = {}, len = k === 99 ? 38.8 : 49.8, H = 5 * R * 2 + 32, svg = el(host, 'svg', { height: H + 50, role: 'img', 'aria-label': `${HWY[k]}: ${mine.length} crashes that killed or badly hurt someone` });
-    shield(k, 28, svg, 0, 4); el(svg, 'text', { x: 36, y: 24, class: 'b', style: 'font:700 19px var(--head)' }, HWY[k]); pavement(svg, len / 50 * W, H - 1);
+    shield(k, 28, svg, 0, 4); el(svg, 'text', { x: 36, y: 24, class: 'name' }, HWY[k]); pavement(svg, len / 50 * W, H - 1);
     for (const c of mine.sort((a, b) => a[3] - b[3])) { const i = stack[c[1]] = (stack[c[1]] || 0) + 1, g = D.segments.find(s => s.route === k && s.seg === c[1]);
-      const m = el(svg, 'circle', { cx: (c[1] + .5) / 50 * W, cy: H - 5 - R - (i - 1) * (R * 2 + 2), r: c[3] ? R - 1.5 : R, fill: c[3] ? '#fff' : FILL[0], stroke: c[3] ? FILL[1] : 'none', 'stroke-width': c[3] ? 3 : 0 }); hover(m, g.where.title, () => [WORDS[c[3]][0], `${MONTHS[c[6] - 1]} ${c[2]}, around ${clock(c[4])}`, `${TYPES[D.types[c[5]]][0]}, ${LIGHT[c[8]].toLowerCase()}`]); m.style.cursor = 'pointer'; m.onclick = () => openOnMap(g); }
+      const m = el(svg, 'circle', { cx: (c[1] + .5) / 50 * W, cy: H - 5 - R - (i - 1) * (R * 2 + 2), r: c[3] ? R - 1.5 : R, fill: c[3] ? '#fff' : FILL[0], stroke: c[3] ? FILL[1] : 'none', 'stroke-width': c[3] ? 3 : 0 }); hover(m, g.where.title, () => [WORDS[c[3]], `${MONTHS[c[6] - 1]} ${c[2]}, around ${clock(c[4])}`, `${TYPES[D.types[c[5]]][0]}, ${LIGHT[c[8]].toLowerCase()}`]); m.style.cursor = 'pointer'; m.onclick = () => openOnMap(g); }
     let last = -99; for (const [m, t] of AXIS[k]) { const tail = m > len - 2, px = m / 50 * W, w = t.length * 7.2, a = tail ? px - w : px; if (a < last + 10) continue; last = a + w; el(svg, 'text', { x: px, y: H + 31, 'text-anchor': tail ? 'end' : 'start' }, t); }
   }
 }
@@ -259,25 +259,45 @@ function draw() {
   }
   if (shown('patterns')) { heat(r); months(r); years(r); kinds(r); }
   if (shown('severity')) { waffle(); severe(); risk(); }
-  document.querySelectorAll('[data-key]').forEach(k => { k.hidden = few; }); $('measure').hidden = few;      // too few serious crashes to score miles fairly
-  listeners.forEach(f => f(r));
+  document.querySelectorAll('[data-key]:not(#stripKey)').forEach(k => { k.hidden = few; }); $('measure').hidden = few; $('unfiltered').hidden = isDefault() && state.route === 'all';      // too few serious crashes to score miles fairly
+  listeners.forEach(f => f(r)); save();
 }
-function openOnMap(g) { hideTip(); location.hash = 'map'; setTimeout(() => window.Map3D?.select(g.route, g.seg), 60); }
+const mileLink = g => `#map?mile=${g.route}-${g.seg}`;
+function openOnMap(g) { hideTip(); location.hash = mileLink(g); }
+
+// The address keeps the page, the filters and the open mile, so refreshing or sharing a link brings back the same view.
+const IN_LINK = { route: ['highway', ['99', '5']], year: ['year', YEARS.map(String)], sev: ['crashes', ['hurt', 'severe', 'damage']], measure: ['bars', ['count']] };
+let page = null, clicked = false; const scrolled = {};
+function save() {
+  const q = new URLSearchParams(); for (const [k, [name, values]] of Object.entries(IN_LINK)) if (values.includes(state[k])) q.set(name, state[k]);
+  const mile = page === 'map' && window.Map3D?.mile(); if (mile) q.set('mile', mile);
+  const to = '#' + page + (q.size ? '?' + q : ''); if (page && location.hash !== to && (location.hash || to !== '#overview')) try { history.replaceState(null, '', to); } catch { /* some embedded pages do not allow it */ }
+}
 function route() {
-  const old = { dashboard: 'overview', method: 'about' }, h = location.hash.slice(1), v = VIEWS.includes(h) ? h : old[h] || 'overview';
-  for (const k of VIEWS) $('view-' + k).hidden = k !== v;
+  if (page && location.hash === '#view-' + page) { $('view-' + page).focus({ preventScroll: true }); return save(); }      // the "Skip to content" link
+  const old = { dashboard: 'overview', method: 'about' }, [h, query] = location.hash.slice(1).split('?'), v = VIEWS.includes(h) ? h : old[h] || 'overview', q = new URLSearchParams(query);
+  for (const [k, [name, values]] of Object.entries(IN_LINK)) if (values.includes(q.get(name))) state[k] = q.get(name);
+  if (page) scrolled[page] = scrollY;
+  page = v; document.body.dataset.view = v; $('skip').hash = 'view-' + v; for (const k of VIEWS) $('view-' + k).hidden = k !== v;
+  const link = document.querySelector(`.links a[href="#${v}"]`); document.title = (v === 'overview' ? '' : link.textContent + ' | ') + 'San Joaquin Truck Safety Analysis';
   $('filterbar').hidden = v === 'map' || v === 'about';
-  document.querySelectorAll('.links a').forEach(a => a.hash.slice(1) === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  scrollTo(0, 0); if (v === 'map') window.Map3D?.start(); draw();
+  document.querySelectorAll('.links a').forEach(a => a === link ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const mile = v === 'map' && q.get('mile')?.match(/^(5|99)-(\d+)$/); if (v === 'map') window.Map3D?.start();
+  if (mile && D.segments.some(g => g.route === +mile[1] && g.seg === +mile[2])) window.Map3D?.select(+mile[1], +mile[2]); else draw();
+  scrollTo(0, clicked || v === 'map' ? 0 : scrolled[v] || 0); clicked = false;      // a click starts at the top, and the Back button returns to where the reader was
 }
-const hot = D.segments.filter(g => g.hot), hotCrashes = D.crashes.filter(c => hot.some(g => g.route === c[0] && g.seg === c[1])).length;
+addEventListener('click', e => { if (e.target.closest?.('a[href^="#"]') && !e.metaKey && !e.ctrlKey) clicked = true; });
 $('headline').textContent = 'Nine miles hold one in four crashes involving trucks';
-$('lede').textContent = `This map covers ${fmt(D.crashes.length)} crashes on Highway 99 and I-5 in San Joaquin County from 2020 to 2024. Just ${hot.length} of the ${D.segments.length} miles hold ${Math.round(hotCrashes / D.crashes.length * 100)}% of them.`;
+$('lede').textContent = `Out of ${D.segments.length} miles of Highway 99 and I-5 in San Joaquin County, from 2020 to 2024.`;
 filters($('filters')); group($('measure'), 'measure', [['rate', 'Against average'], ['count', 'Number of crashes']], 'What the bars show');
 document.querySelectorAll('[data-key]').forEach(k => k.append(...[...CLASSES].reverse().map(([c, t]) => { const i = make('i'); i.style.background = c; return make('span', {}, i, t); })));
-versus(); dark(); next(); fillTable('accuracy', [['Year'], ['This project', 'n'], ['Official', 'n'], ['Difference', 'n']], D.accuracy.map(a => [a[1], fmt(a[2]), fmt(a[3]), (a[4] > 0 ? '+' : '') + a[4].toFixed(1) + '%']));
+const pct = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+versus(); dark(); next(); fillTable('accuracy', [['Year'], ['This project', 'n'], ['Official', 'n'], ['Difference', 'n']], D.accuracy.map(a => [a[1], fmt(a[2]), fmt(a[3]), pct(a[4])]));
 [...$('accuracy').tBodies[0].rows].forEach((row, i) => { const what = D.accuracy[i][0]; if (what !== D.accuracy[i - 1]?.[0]) row.before(make('tr', { className: 'group' }, make('th', { colSpan: 4, scope: 'rowgroup', textContent: what }))); });      // name each comparison once, above its years
-fillTable('funnel', [['Crashes involving trucks'], ['Crashes', 'n']], D.funnel.map(f => [f[0][0].toUpperCase() + f[0].slice(1), fmt(f[1])]));
+const compared = [...new Set(D.accuracy.map(a => a[0]))].map(t => [t, D.accuracy.filter(a => a[0] === t).map(a => a[4])]);
+fillTable('accuracySum', [['Compared'], ['Difference from official', 'n']], compared.map(([t, v]) => [t, `${pct(Math.min(...v))} to ${pct(Math.max(...v))}`]));
+const STEPS = ['Reports that name Highway 99 or I-5', 'Left out: on a ramp or connector', 'Left out: on a frontage road', 'Left out: no location in the report', 'Left out: more than a quarter mile from the road', 'On the map'];      // same order as D.funnel
+fillTable('funnel', [['Crashes involving trucks'], ['Crashes', 'n']], D.funnel.map((f, i) => [STEPS[i], fmt(f[1])]));
 addEventListener('hashchange', route);
 let width = 0; new ResizeObserver(() => { if (innerWidth !== width) { width = innerWidth; draw(); } }).observe(document.body);
 document.fonts?.ready.then(() => draw());
