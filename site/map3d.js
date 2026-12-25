@@ -88,18 +88,20 @@ window.Map3D = (() => {
     if (now || calm) { controls.target.copy(to.t); camera.position.copy(to.p); fly = null; controls.update(); } else fly = { k: 0, frames: 75, t0: controls.target.clone(), p0: camera.position.clone(), ...to };
     dirty = true;
   }
-  // The starting view. It nudges the camera until the county and its columns sit in the middle of the open space, on any screen.
+  // The starting view looks in from the east, so both highways run across the screen with south on the left. It nudges the camera until the county and its columns sit in the middle of the open space, on any screen.
+  const SIDE = new T.Vector3(.77, .62, -.12).normalize();
   function fit() {
-    const w = $('gl').clientWidth, h = $('gl').clientHeight, big = innerWidth > 900, cam = camera.clone(), way = new T.Vector3(.12, .62, .78).normalize(), t = new T.Vector3(0, 0, 5), v = new T.Vector3();
-    const top = big ? 74 : 56, bottom = big ? 98 : 16, room = [big ? Math.max(w * .5, w - 736) : w - 28, h - top - bottom], points = D.county.map(([lat, lon]) => { const [x, z] = pos(lat, lon); return [x, 0, z]; }).concat(cols.map(m => [m.position.x, m.userData.tall, m.position.z]));
+    const w = $('gl').clientWidth, h = $('gl').clientHeight, big = innerWidth > 900, cam = camera.clone(), way = SIDE, flat = Math.hypot(way.x, way.z), t = new T.Vector3(0, 0, 0), v = new T.Vector3();
+    const top = big ? 74 : 56, bottom = big ? 98 : 16, room = [big ? Math.max(w * .5, w - 640) : w - 28, h - top - bottom], points = D.county.map(([lat, lon]) => { const [x, z] = pos(lat, lon); return [x, 0, z]; }).concat(cols.map(m => [m.position.x, m.userData.tall, m.position.z]));
     let d = 86; for (let i = 0; i < 12; i++) {
       cam.position.copy(t).addScaledVector(way, d); cam.lookAt(t); cam.updateMatrixWorld(); const xs = [], ys = []; for (const p of points) { v.set(...p).project(cam); xs.push((v.x + 1) / 2 * w); ys.push((1 - v.y) / 2 * h); }
       const l = Math.min(...xs), r = Math.max(...xs), a = Math.min(...ys), b = Math.max(...ys), mile = h / (2 * d * Math.tan(cam.fov * Math.PI / 360));
-      t.x += ((l + r) / 2 - w / 2) / mile; t.z += ((a + b) / 2 - (top + (h - bottom)) / 2) / mile / way.y; d = Math.min(145, d * Math.max((r - l) / room[0], (b - a) / room[1]));
+      const over = ((l + r) / 2 - w / 2) / mile / flat, near = ((a + b) / 2 - (top + (h - bottom)) / 2) / mile / way.y / flat;      // how far off center, across and toward the camera
+      t.x += way.z * over + way.x * near; t.z += -way.x * over + way.z * near; d = Math.min(145, d * Math.max((r - l) / room[0], (b - a) / room[1]));
     }
     return [t, d];
   }
-  const home = now => { const [t, d] = fit(); go3d(t, t.clone().add(new T.Vector3(.12, .62, .78).normalize().multiplyScalar(d)), now); homeAt = fly?.p || camera.position.clone(); };
+  const home = now => { const [t, d] = fit(); go3d(t, t.clone().add(SIDE.clone().multiplyScalar(d)), now); homeAt = fly?.p || camera.position.clone(); };
   // The reset button only shows once there is something to reset.
   const away = () => !!selected || tour >= 0 || (fly?.p || camera.position).distanceTo(homeAt) > .5;
 
@@ -136,10 +138,10 @@ window.Map3D = (() => {
   }
   const ORDER = ['hot', 'shield', 'street', 'town', 'minor', 'mark', 'river'];
   function names() {      // put each name on screen, most important first, and skip any that would overlap
-    const w = $('gl').clientWidth, h = $('gl').clientHeight, v = new T.Vector3(), used = [], d = camera.position.distanceTo(controls.target);
+    const w = $('gl').clientWidth, h = $('gl').clientHeight, big = innerWidth > 900, P1 = $('panel'), P2 = $('side'), v = new T.Vector3(), used = [], d = camera.position.distanceTo(controls.target);
     for (const l of [...labels].sort((a, b) => ORDER.indexOf(a.cls) - ORDER.indexOf(b.cls))) {
       v.set(...l.at()).project(camera); const on = l.show(d) && v.z < 1, lw = l.s.offsetWidth, lh = l.s.offsetHeight; let x = (v.x + 1) / 2 * w - lw / 2, y = (1 - v.y) / 2 * h - lh; if (l.side) x += l.side * (lw / 2 - 18); if (l.cls === 'street' || l.cls === 'river' || l.cls === 'mark') { x += lw / 2 + (selected ? 46 : 16); y += lh / 2; }
-      if (l.cls === 'hot' && on) x = Math.max(6, Math.min(w - lw - 6, x));      // keep the key labels on screen on a phone
+      if (l.cls === 'hot' && on) x = Math.max(big && y < P1.offsetTop + P1.offsetHeight + 6 ? P1.offsetLeft + P1.offsetWidth + 8 : 6, Math.min((big && y < P2.offsetTop + P2.offsetHeight + 6 ? P2.offsetLeft - 8 : w - 6) - lw, x));      // keep the key labels on screen and clear of the panels
       for (let i = 0; i < 6 && used.some(u => x < u[0] + u[2] + 4 && x + lw + 4 > u[0] && y < u[1] + u[3] + 3 && y + lh + 3 > u[1]); i++) y -= l.cls === 'hot' ? lh + 4 : 0;
       const hit = !on || x < 0 || x + lw > w || used.some(u => x < u[0] + u[2] && x + lw > u[0] && y < u[1] + u[3] && y + lh > u[1]);
       l.s.style.visibility = hit ? 'hidden' : 'visible'; l.s.style.transform = `translate(${x}px,${y}px)`; if (!hit) used.push([x, y, lw, lh]);
