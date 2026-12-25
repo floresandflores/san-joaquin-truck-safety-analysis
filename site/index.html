@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>San Joaquin Truck Safety Analysis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"><nav aria-label="Pages"><a class="brand" href="#overview">San Joaquin Truck Safety Analysis</a><span class="links"><a href="#overview">Overview</a><a href="#patterns">Patterns</a><a href="#severity">Severity</a><a href="#map">3D map</a><a href="#about">About</a></span></nav></header>
+
+<div id="filterbar"><div id="filters"></div></div>
+
+<main id="view-overview">
+  <section class="hero wrap">
+    <h1 id="headline"></h1>
+    <p id="lede"></p>
+    <div class="figures" id="figures"></div>
+  </section>
+  <div class="road" aria-hidden="true"><svg viewBox="0 0 132 44" width="132" height="44"><path d="M2 6h84v28H2z" fill="#fff" stroke="#1b1c1e" stroke-width="2.5"/><path d="M90 13h20c3 0 5 1 7 4l9 11c1 1 2 3 2 5v5H90z" fill="#d63a00" stroke="#1b1c1e" stroke-width="2.5"/><path d="M108 18h6l7 9h-13z" fill="#fff"/><path d="M2 34h126v3H2z" fill="#1b1c1e"/><g fill="#1b1c1e" stroke="#fff" stroke-width="2"><circle cx="16" cy="37" r="6"/><circle cx="31" cy="37" r="6"/><circle cx="96" cy="37" r="6"/><circle cx="116" cy="37" r="6"/></g></svg></div>
+
+  <section class="wrap bento">
+    <div class="tile maptile"><h2>Where they happen</h2><p id="mapNote"></p><div id="flat"></div><div class="key" data-key></div><a class="btn go" href="#map">Open the 3D map</a></div>
+    <div class="tile"><h2 id="rankTitle"></h2><p id="rankNote"></p><ol id="rank"></ol></div>
+  </section>
+
+  <section class="wrap" id="dark">
+    <h2 class="big" id="darkTitle"></h2>
+    <p class="intro" id="darkNote"></p>
+    <div id="darkBars"></div>
+    <p class="note after" id="darkFine"></p>
+  </section>
+
+  <section class="wrap">
+    <div class="head"><h2 id="stripTitle"></h2><div id="measure"></div></div>
+    <p class="note" id="stripNote"></p>
+    <div id="strip"></div>
+    <div class="key" data-key></div>
+  </section>
+
+  <section class="wrap">
+    <h2>Every number behind the ranking</h2>
+    <p class="note" id="tableNote"></p>
+    <div class="scroll"><table id="table"></table></div>
+  </section>
+
+  <section class="soft"><div class="wrap">
+    <h2 class="big">Is Highway 99 worse than I-5?</h2>
+    <p class="intro">It depends on how you count, so this project does not call either one more dangerous.</p>
+    <div class="pair" id="versus"></div>
+    <p class="note after" id="versusNote"></p>
+    <details><summary>Compare the two highways in numbers</summary><div class="scroll"><table id="expoTable"></table></div></details>
+  </div></section>
+
+  <section class="wrap">
+    <h2 class="big">So what?</h2>
+    <p class="intro">Three things worth a closer look. The data shows where and when crashes happen, not why, so these are places to start asking.</p>
+    <ol id="next"></ol>
+  </section>
+</main>
+
+<main id="view-patterns" hidden>
+  <section class="wrap hero small"><h1>When and how they happen</h1><p>These charts count crashes. They can’t show which hour or weather is riskiest, because nobody publishes how many trucks are out at each time.</p></section>
+  <section class="wrap"><h2 id="heatTitle"></h2><p class="note" id="heatNote"></p><div id="heat"></div></section>
+  <section class="wrap pair">
+    <div class="tile"><h2 id="monthTitle"></h2><p>Crashes in a typical 30 days</p><div id="months"></div></div>
+    <div class="tile"><h2>Year by year</h2><p>Crashes involving trucks</p><div id="years"></div></div>
+  </section>
+  <section class="wrap"><h2 id="typeTitle"></h2><p class="note">How the vehicles hit, from most to least common</p><div id="types" class="rows"></div></section>
+  <section class="wrap pair"><div><h2>Light</h2><p class="note">How bright it was at the time</p><div id="light" class="rows"></div></div><div><h2>Weather</h2><p class="note">Most crashes are in clear weather because most days here are clear</p><div id="weather" class="rows"></div></div></section>
+</main>
+
+<main id="view-severity" hidden>
+  <section class="wrap hero small"><h1 id="sevHead"></h1><p id="sevLede"></p></section>
+  <section class="wrap waffle"><div id="dots" role="img"></div><div id="dotKey"></div></section>
+  <section class="soft"><div class="wrap">
+    <h2 class="big">Where people were killed or badly hurt</h2>
+    <p class="intro" id="severeNote"></p>
+    <div class="key"><span><i class="dot dead"></i>Someone died</span><span><i class="dot hurt"></i>Someone was badly hurt</span></div>
+    <div id="severe"></div>
+  </div></section>
+  <section class="wrap"><h2>Which crashes turn out more serious</h2><p class="note">Out of every 100 crashes of each kind, how many killed or badly hurt someone. Kinds with fewer than 30 crashes are left out.</p>
+    <div class="pair"><div><h3>By light</h3><div id="riskLight" class="rows"></div></div><div><h3>By type of crash</h3><div id="riskType" class="rows"></div></div></div></section>
+</main>
+
+<main id="view-map" hidden>
+  <div id="stage"><canvas id="gl" tabindex="0" aria-label="3D map of crashes involving trucks. The table on the overview page holds the same numbers."></canvas><div id="labels"></div>
+    <div id="mapnav" hidden><button id="south" class="btn" title="Or press the left arrow key">Mile south</button><button id="reset" class="btn go" title="Or press Esc">Reset view</button><button id="north" class="btn" title="Or press the right arrow key">Mile north</button></div>
+    <aside id="panel"><div id="card"></div></aside>
+    <div id="side"><label for="find">Find a street or highway</label><input id="find" list="spots" placeholder="Try Arch Rd" autocomplete="off"><datalist id="spots"></datalist><p id="findMsg" role="status"></p>
+      <div id="mileKey"><div class="key" data-key></div><p id="mileNote"></p></div>
+      <div id="dotKey3d" hidden><p>Each block is one crash, on the side of the highway where it happened. The white sign in the left panel is the roadside marker to look for where this mile starts.</p><div class="key"></div></div><p id="scale"></p></div>
+    <div id="bar"></div>
+  </div>
+</main>
+
+<main id="view-about" hidden>
+  <section class="wrap hero small"><h1>How it works</h1><p>Where the numbers come from, how they were checked, and what they can’t tell you.</p></section>
+  <section class="wrap prose">
+    <h2>In plain words</h2>
+    <dl>
+      <dt>Crash involving a truck</dt><dd>At least one vehicle was a big truck: a delivery-size truck, dump truck, tanker or semi. Pickups and vans don’t count. It does not mean the truck was at fault.</dd>
+      <dt>Times the average</dt><dd>A busy mile will always have more crashes, so counting alone isn’t fair. The score divides crashes by how far trucks drove on that mile. “3×” means three times as many crashes as average for the same amount of truck driving.</dd>
+      <dt>Hotspot</dt><dd>A mile with at least 10 crashes that is still above average after allowing for luck. The math behind it is a 95% range: even its lowest likely rate beats the average. Each hotspot then took two harder tests: a stricter 99.9% range, and traffic counts that change at every interchange. Strong means it passed both, likely means one, and borderline means neither.</dd>
+      <dt>Badly hurt</dt><dd>What the police report calls a severe or suspected serious injury. Each crash is counted once, by its worst outcome.</dd>
+    </dl>
+    <h2>How it was made</h2>
+    <p>Crash reports come from the California Highway Patrol. Each crash was placed on the nearest point of the highway, and the highways were cut into one-mile pieces going north from the Stanislaus County line. Only the main lanes are included. Ramps and frontage roads are left out, because truck counts describe the main lanes. The severe crash views show plain counts, because there are too few of them to compare miles fairly.</p>
+    <p><b>Why 2020 to 2024?</b> 2024 is the latest year with Caltrans truck counts, and the rate needs both crashes and truck counts. Crash reports from 2025 and 2026 exist, but there are no truck counts to match them with yet. Five full years also gives each mile enough crashes to compare, since a single year averages only about 4 per mile.</p>
+    <p>The rate is crashes ÷ miles driven by trucks × 100 million. Miles driven by trucks are trucks per day × days × length of road.</p>
+    <p>Street names come from the Caltrans list of highway bridges, which gives the exact position of each street that crosses over or under. Officers often measure from the nearest cross street, so crashes can look more bunched around streets than they really were.</p>
+  </section>
+  <section class="soft"><div class="wrap">
+    <h2 class="big">Checked against official totals</h2>
+    <p class="intro">These compare all crashes in the county, not only ones with trucks, because no official truck total for these two highways was found.</p>
+    <div class="scroll"><table id="accuracy"></table></div>
+    <p class="note after">People killed or injured land within 1.5% of the state’s published figures. State highway crash counts run 7% to 8% above Caltrans. That is because officers can mark a crash as highway related when it happened on a street next to the highway, and Caltrans leaves those out. Counting only crashes where the road is a state route, the yearly totals are within 1% for 2021 to 2024. This compares totals, not individual crashes.</p>
+  </div></section>
+  <section class="wrap pair">
+    <div><h2>Where every crash went</h2><table id="funnel"></table></div>
+    <div class="prose"><h2>What to be careful about</h2>
+      <p><b>Mile lines can split a cluster.</b> The two worst miles on Highway 99 sit side by side in Manteca. If you slide the one-mile window to where crashes bunch up most, one mile there holds 78 crashes, about four times the average. The ranking keeps fixed miles so no crash is counted twice.</p>
+      <p><b>Some truck counts are old.</b> From I-205 to north Stockton, the share of I-5 traffic that is trucks was measured in 1996. For most of Highway 99 it was 2003 or 2004. Treat the comparisons as good estimates.</p>
+      <p><b>Small crashes go missing.</b> Many crashes with only damage are never reported.</p>
+      <p><b>Luck plays a part.</b> With 89 miles compared, one or two could look like hotspots by chance.</p>
+    </div>
+  </section>
+  <footer class="wrap note">Sources: <a href="https://data.ca.gov/dataset/ccrs">California Highway Patrol crash data (CCRS)</a>, <a href="https://dot.ca.gov/programs/traffic-operations/census">Caltrans traffic and truck counts</a>, <a href="https://gisdata.dot.ca.gov/arcgis/rest/services/CHhighway">Caltrans bridges and roads</a>, <a href="https://data.ca.gov/dataset/2024-crash-data-on-state-highway-system">Caltrans crash data on state highways</a>, <a href="https://www.ots.ca.gov/media-and-research/crash-rankings/">California Office of Traffic Safety</a>. Downloaded December 25, 2026.</footer>
+</main>
+<div id="tip" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="places.js"></script>
+<script src="app.js"></script>
+<script src="three.bundle.js"></script>
+<script src="map3d.js"></script>
+</body>
+</html>
