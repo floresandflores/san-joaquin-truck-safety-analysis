@@ -65,10 +65,15 @@ function group(host, key, options, label) {
   for (const [v, text] of options) { const b = make('button', { textContent: text, onclick: () => set(key, v) }); b.dataset.v = v; b.dataset.k = key; div.append(b); }
   host.append(div); return div;
 }
+// Buttons on a wide screen and a dropdown on a narrow one, so no choice is ever cut off. style.css shows one of the two.
+function choice(host, key, options, label) {
+  group(host, key, options, label); const s = make('select', { className: 'pick', onchange: () => set(key, s.value) }, ...options.map(([v, text]) => make('option', { value: v, textContent: text === 'Both' ? 'Both highways' : text })));
+  s.dataset.pick = key; s.setAttribute('aria-label', label); host.append(s);
+}
 function filters(host) {
-  group(host, 'route', [['all', 'Both'], ['99', 'Highway 99'], ['5', 'I-5']], 'Highway');
-  group(host, 'year', [['all', 'All years'], ...YEARS.map(y => [String(y), String(y)])], 'Year');
-  group(host, 'sev', [['all', 'All crashes'], ['hurt', 'Any injury'], ['severe', 'Killed or badly hurt'], ['damage', 'Damage only']], 'How serious');
+  choice(host, 'route', [['all', 'Both'], ['99', 'Highway 99'], ['5', 'I-5']], 'Highway');
+  choice(host, 'year', [['all', 'All years'], ...YEARS.map(y => [String(y), String(y)])], 'Year');
+  choice(host, 'sev', [['all', 'All crashes'], ['hurt', 'Any injury'], ['severe', 'Killed or badly hurt'], ['damage', 'Damage only']], 'How serious');
 }
 function set(key, v) { state[key] = v; draw(); }
 function tip(e, title, lines) {
@@ -95,7 +100,7 @@ const topBar = (x, y, w, h) => { const r = Math.min(4, w / 2, h); return `M${x},
 
 // ---------- Overview ----------
 function flat(r) {      // the small map: every mile colored, with the ranked miles numbered
-  const host = $('flat'), W = host.clientWidth, H = host.clientHeight, K = Math.min((H - 14) / 52, W / 31), cx = W / 2 - 1 * K, cy = H / 2; host.replaceChildren(); if (!W) return;
+  const host = $('flat'), W = host.clientWidth, H = host.clientHeight, K = Math.min((H - 14) / 52, (W - 30) / 31), cx = W / 2 - 1 * K, cy = H / 2; host.replaceChildren(); if (!W) return;
   const pt = (lat, lon) => [cx + (lon + 121.28) * 54.56 * K, cy - (lat - 37.947) * 69 * K], path = l => 'M' + l.map(p => pt(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join('L');
   const svg = el(host, 'svg', { height: H, role: 'img', 'aria-label': 'Map of Highway 99 and I-5 with the highest miles numbered' }), clip = el(el(svg, 'defs', {}), 'clipPath', { id: 'box' }); el(clip, 'rect', { x: -10, y: 0, width: W + 20, height: H, rx: 18 });
   const g0 = el(svg, 'g', { 'clip-path': 'url(#box)' }); el(g0, 'path', { d: path(D.county) + 'z', fill: '#fff' });
@@ -108,7 +113,7 @@ function flat(r) {      // the small map: every mile colored, with the ranked mi
   for (const [t, lat, lon] of [['Stockton', 37.985, -121.385], ['Lodi', 38.128, -121.325], ['Manteca', 37.8, -121.165], ['Tracy', 37.735, -121.43], ['Ripon', 37.705, -121.165], ['Lathrop', 37.84, -121.345]]) { const [x, y] = pt(lat, lon); el(svg, 'text', { x, y, 'text-anchor': 'middle', class: 'b halo2', style: 'pointer-events:none' }, t); }
   for (const k of [99, 5]) { const p = D.road[k].at(-9), [x, y] = pt(p[1], p[2]); shield(k, 34, svg, x - 17, y - 24); }
   const used = [];
-  ranked(r).forEach((g, i) => { let [x, y] = mid[g.route + '-' + g.seg]; const [x0, y0] = [x, y], side = g.route === 99 ? 1 : -1; x += side * 25; while (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 24)) x += side * 12; used.push([x, y]);
+  ranked(r).forEach((g, i) => { let [x, y] = mid[g.route + '-' + g.seg]; const [x0, y0] = [x, y], side = g.route === 99 ? 1 : -1; x += side * 25; while (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 24)) { x += side * 12; if (x > W - 2 || x < 2) { x = x0 + side * 25; y += 24; } } used.push([x, y]);
     el(svg, 'line', { x1: x0, y1: y0, x2: x, y2: y, stroke: '#1d1d1f', 'stroke-width': 1.5, style: 'pointer-events:none' }); const c = el(svg, 'circle', { cx: x, cy: y, r: 11, fill: '#1d1d1f', stroke: '#fff', 'stroke-width': 2, style: 'cursor:pointer' }); el(svg, 'text', { x, y: y + 4.5, 'text-anchor': 'middle', style: 'fill:#fff;font-weight:600;font-size:13px;pointer-events:none' }, i + 1); hover(c, g.where.title, () => segLines(g)); c.onclick = () => openOnMap(g); });
 }
 function rank(r) {
@@ -245,7 +250,7 @@ const VIEWS = ['overview', 'patterns', 'severity', 'map', 'about'], shown = v =>
 function draw() {
   if (!document.body.clientWidth) return;      // not on screen yet; the resize watcher below draws again
   const r = compute(), few = state.sev === 'severe', n = s => r.crashes.filter(c => c[3] === s).length; hideTip();
-  document.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', state[b.dataset.k] === b.dataset.v));
+  document.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', state[b.dataset.k] === b.dataset.v)); document.querySelectorAll('[data-pick]').forEach(s => { s.value = state[s.dataset.pick]; });
   if (shown('overview')) {
     const N = r.crashes.length, miles = [new Set(r.crashes.map(c => c[0] + '-' + c[1])).size, 'miles had at least one'], died = [n(0), 'killed someone'], hurt = [n(1), 'badly hurt someone'];
     const facts = { all: [died, hurt, [(N ? Math.round(n(3) / N * 100) : 0) + '%', 'were damage only']], hurt: [died, hurt, [n(2), 'left smaller injuries']], severe: [died, hurt, miles], damage: [miles] }[state.sev];
@@ -270,7 +275,8 @@ $('headline').textContent = 'Nine miles hold one in four crashes involving truck
 $('lede').textContent = `This map covers ${fmt(D.crashes.length)} crashes on Highway 99 and I-5 in San Joaquin County from 2020 to 2024. Just ${hot.length} of the ${D.segments.length} miles hold ${Math.round(hotCrashes / D.crashes.length * 100)}% of them.`;
 filters($('filters')); group($('measure'), 'measure', [['rate', 'Against average'], ['count', 'Number of crashes']], 'What the bars show');
 document.querySelectorAll('[data-key]').forEach(k => k.append(...[...CLASSES].reverse().map(([c, t]) => { const i = make('i'); i.style.background = c; return make('span', {}, i, t); })));
-versus(); dark(); next(); fillTable('accuracy', [['What was compared'], ['Year', 'n'], ['This project', 'n'], ['Official', 'n'], ['Difference', 'n']], D.accuracy.map(a => [a[0], a[1], fmt(a[2]), fmt(a[3]), (a[4] > 0 ? '+' : '') + a[4].toFixed(1) + '%']));
+versus(); dark(); next(); fillTable('accuracy', [['Year'], ['This project', 'n'], ['Official', 'n'], ['Difference', 'n']], D.accuracy.map(a => [a[1], fmt(a[2]), fmt(a[3]), (a[4] > 0 ? '+' : '') + a[4].toFixed(1) + '%']));
+[...$('accuracy').tBodies[0].rows].forEach((row, i) => { const what = D.accuracy[i][0]; if (what !== D.accuracy[i - 1]?.[0]) row.before(make('tr', { className: 'group' }, make('th', { colSpan: 4, scope: 'rowgroup', textContent: what }))); });      // name each comparison once, above its years
 fillTable('funnel', [['Crashes involving trucks'], ['Crashes', 'n']], D.funnel.map(f => [f[0][0].toUpperCase() + f[0].slice(1), fmt(f[1])]));
 addEventListener('hashchange', route);
 let width = 0; new ResizeObserver(() => { if (innerWidth !== width) { width = innerWidth; draw(); } }).observe(document.body);

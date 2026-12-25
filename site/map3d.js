@@ -32,9 +32,9 @@ window.Map3D = (() => {
   function build() {
     renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-    scene = new T.Scene(); scene.background = new T.Color('#ffffff'); scene.fog = new T.Fog('#ffffff', 95, 170);
+    scene = new T.Scene(); scene.background = new T.Color('#ffffff'); scene.fog = new T.Fog('#ffffff', 150, 260);
     camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
-    controls = new T.OrbitControls(camera, $('gl')); Object.assign(controls, { enableDamping: true, dampingFactor: .09, maxPolarAngle: 1.4, minDistance: 1.6, maxDistance: 110, screenSpacePanning: false });
+    controls = new T.OrbitControls(camera, $('gl')); Object.assign(controls, { enableDamping: true, dampingFactor: .09, maxPolarAngle: 1.4, minDistance: 1.6, maxDistance: 160, screenSpacePanning: false });
     controls.addEventListener('change', () => { dirty = true; }); controls.addEventListener('start', () => { fly = null; });
     scene.add(new T.HemisphereLight('#ffffff', '#e6e6ec', 2.3));
     const sun = new T.DirectionalLight('#ffffff', 1.7); sun.position.set(-38, 60, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -59,7 +59,7 @@ window.Map3D = (() => {
     const box = new T.BoxGeometry(.6, 1, .6); box.translate(0, .5, 0);
     for (const g of D.segments) {
       const [x, z, a] = onRoad(g.route, g.seg + g.len / 2), m = new T.Mesh(box, new T.MeshStandardMaterial({ roughness: .55, transparent: true }));
-      m.position.set(x, .05, z); m.rotation.y = -a; m.scale.y = .01; m.castShadow = true; m.userData = { g, h: .01, to: .01, c: COLORS[0].clone(), level: -1 }; cols.push(m); scene.add(m);
+      m.position.set(x, .05, z); m.rotation.y = -a; m.scale.y = .01; m.castShadow = true; m.userData = { g, tall: D.crashes.filter(c => c[0] === g.route && c[1] === g.seg).length * HEIGHT, h: .01, to: .01, c: COLORS[0].clone(), level: -1 }; cols.push(m); scene.add(m);
     }
     // Names. "show" decides when each one appears, so the map is calm from far away and detailed up close.
     const place = (text, cls, lat, lon, show, y = .1) => { const [x, z] = pos(lat, lon), s = label(text, cls, () => [x, y, z], d => show(d, Math.hypot(controls.target.x - x, controls.target.z - z))); if (/shield|minor/.test(cls)) s.replaceChildren(shield(text, cls === 'shield' ? 36 : 24)); };
@@ -76,16 +76,30 @@ window.Map3D = (() => {
   function onRoad(route, mile) { const road = D.road[route]; let i = road.findIndex(p => p[0] >= mile); if (i < 1) i = i < 0 ? road.length - 1 : 1; const p = road[i - 1], q = road[i], t = Math.min(1, Math.max(0, (mile - p[0]) / (q[0] - p[0] || 1))), a = pos(p[1], p[2]), b = pos(q[1], q[2]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])]; }
   function label(text, cls, at, show = () => true) { const s = document.createElement('span'); s.textContent = text; s.className = cls; $('labels').append(s); labels.push({ s, at, cls, show }); return s; }
 
-  function size() { const c = $('gl'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (tour < 1 && !selected) home(true); dirty = true; }
+  function size() { const c = $('gl'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; const still = !homeAt || !away(); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (still) home(true); dirty = true; }
   function view(target, dist, now, tilt = [.12, .62, .78]) {
     // On wide screens the info panel covers the left side, so aim a little to the left of the target.
     const big = $('gl').clientWidth > 900, d = dist * (camera.aspect < 1 ? 1.2 : 1), off = new T.Vector3(...tilt).normalize().multiplyScalar(d);
     const t = new T.Vector3(...target); if (big) t.x -= d * .05;
-    const to = { t, p: t.clone().add(off) };
+    go3d(t, t.clone().add(off), now);
+  }
+  function go3d(t, p, now) {
+    const to = { t, p };
     if (now || calm) { controls.target.copy(to.t); camera.position.copy(to.p); fly = null; controls.update(); } else fly = { k: 0, frames: 75, t0: controls.target.clone(), p0: camera.position.clone(), ...to };
     dirty = true;
   }
-  const home = now => { view([0, 0, 5], 86, now); homeAt = fly?.p || camera.position.clone(); };
+  // The starting view. It nudges the camera until the county and its columns sit in the middle of the open space, on any screen.
+  function fit() {
+    const w = $('gl').clientWidth, h = $('gl').clientHeight, big = innerWidth > 900, cam = camera.clone(), way = new T.Vector3(.12, .62, .78).normalize(), t = new T.Vector3(0, 0, 5), v = new T.Vector3();
+    const top = big ? 74 : 56, bottom = big ? 98 : 16, room = [big ? Math.max(w * .5, w - 736) : w - 28, h - top - bottom], points = D.county.map(([lat, lon]) => { const [x, z] = pos(lat, lon); return [x, 0, z]; }).concat(cols.map(m => [m.position.x, m.userData.tall, m.position.z]));
+    let d = 86; for (let i = 0; i < 12; i++) {
+      cam.position.copy(t).addScaledVector(way, d); cam.lookAt(t); cam.updateMatrixWorld(); const xs = [], ys = []; for (const p of points) { v.set(...p).project(cam); xs.push((v.x + 1) / 2 * w); ys.push((1 - v.y) / 2 * h); }
+      const l = Math.min(...xs), r = Math.max(...xs), a = Math.min(...ys), b = Math.max(...ys), mile = h / (2 * d * Math.tan(cam.fov * Math.PI / 360));
+      t.x += ((l + r) / 2 - w / 2) / mile; t.z += ((a + b) / 2 - (top + (h - bottom)) / 2) / mile / way.y; d = Math.min(145, d * Math.max((r - l) / room[0], (b - a) / room[1]));
+    }
+    return [t, d];
+  }
+  const home = now => { const [t, d] = fit(); go3d(t, t.clone().add(new T.Vector3(.12, .62, .78).normalize().multiplyScalar(d)), now); homeAt = fly?.p || camera.position.clone(); };
   // The reset button only shows once there is something to reset.
   const away = () => !!selected || tour >= 0 || (fly?.p || camera.position).distanceTo(homeAt) > .5;
 
@@ -111,7 +125,7 @@ window.Map3D = (() => {
   function marks() {      // name the columns that matter right now
     labels.filter(l => l.cls === 'hot').forEach(l => l.s.remove()); labels = labels.filter(l => l.cls !== 'hot'); if (selected) return;
     const stop = TOUR[tour]?.at, live = cols.filter(m => m.userData.now);
-    const show = stop ? live.filter(m => stop.some(([r, s]) => m.userData.g.route === r && m.userData.g.seg === s)) : live.filter(m => onlyCount() ? m.userData.now.n > 1 : m.userData.now.level > 1).sort((a, b) => onlyCount() ? b.userData.now.n - a.userData.now.n : b.userData.now.x - a.userData.now.x).reduce((kept, m) => kept.length < ($('gl').clientWidth < 600 ? 2 : 3) && kept.every(k => k.position.distanceTo(m.position) > 4) ? [...kept, m] : kept, []);
+    const show = stop ? live.filter(m => stop.some(([r, s]) => m.userData.g.route === r && m.userData.g.seg === s)) : live.filter(m => onlyCount() ? m.userData.now.n > 1 : m.userData.now.level > 1).sort((a, b) => onlyCount() ? b.userData.now.n - a.userData.now.n : b.userData.now.x - a.userData.now.x).reduce((kept, m) => kept.length < ($('gl').clientWidth < 600 ? 1 : 3) && kept.every(k => k.position.distanceTo(m.position) > 4) ? [...kept, m] : kept, []);
     for (const m of show) { label(m.userData.g.where.title, 'hot', () => [m.position.x, m.userData.h + .4, m.position.z]).append(make('small', { textContent: `${m.userData.now.n} crashes` + (fair(m.userData.now) ? `, ${times(m.userData.now.x)} average` : '') })); labels.at(-1).side = m.userData.g.route === 5 ? -1 : 1; }      // I-5 names open to the left and Highway 99 names to the right, so they stay apart
   }
   function frame() {
@@ -125,6 +139,7 @@ window.Map3D = (() => {
     const w = $('gl').clientWidth, h = $('gl').clientHeight, v = new T.Vector3(), used = [], d = camera.position.distanceTo(controls.target);
     for (const l of [...labels].sort((a, b) => ORDER.indexOf(a.cls) - ORDER.indexOf(b.cls))) {
       v.set(...l.at()).project(camera); const on = l.show(d) && v.z < 1, lw = l.s.offsetWidth, lh = l.s.offsetHeight; let x = (v.x + 1) / 2 * w - lw / 2, y = (1 - v.y) / 2 * h - lh; if (l.side) x += l.side * (lw / 2 - 18); if (l.cls === 'street' || l.cls === 'river' || l.cls === 'mark') { x += lw / 2 + (selected ? 46 : 16); y += lh / 2; }
+      if (l.cls === 'hot' && on) x = Math.max(6, Math.min(w - lw - 6, x));      // keep the key labels on screen on a phone
       for (let i = 0; i < 6 && used.some(u => x < u[0] + u[2] + 4 && x + lw + 4 > u[0] && y < u[1] + u[3] + 3 && y + lh + 3 > u[1]); i++) y -= l.cls === 'hot' ? lh + 4 : 0;
       const hit = !on || x < 0 || x + lw > w || used.some(u => x < u[0] + u[2] && x + lw > u[0] && y < u[1] + u[3] && y + lh > u[1]);
       l.s.style.visibility = hit ? 'hidden' : 'visible'; l.s.style.transform = `translate(${x}px,${y}px)`; if (!hit) used.push([x, y, lw, lh]);
@@ -191,7 +206,7 @@ window.Map3D = (() => {
     tour = -1; if (selected) { selected = null; home(); } let i = 0; const step = () => { if (i === YEARS.length) { stop(); return set('year', 'all'); } set('year', String(YEARS[i++])); };
     $('play').textContent = 'Stop'; step(); playing = setInterval(step, 2200);
   }
-  function bar() { const b = $('bar'); filters(b); b.querySelectorAll('.seg button').forEach(x => x.addEventListener('click', stop)); const p = button('Play years', play); p.id = 'play'; b.append(p); }
+  function bar() { const b = $('bar'); filters(b); b.querySelectorAll('.seg button').forEach(x => x.addEventListener('click', stop)); b.querySelectorAll('.pick').forEach(x => x.addEventListener('change', stop)); const p = button('Play years', play); p.id = 'play'; b.append(p); }
   function search() {
     const spots = [5, 99].flatMap(r => P.crossings[r].filter(isRoad).map(c => { const s = Math.min(Math.floor(c[0]), r === 5 ? 49 : 38), city = townOf(r, c[0]).match(/^in (?:north )?([\w ]+)/)?.[1]; return { text: `${c[1]}${city ? ', ' + city : ''} (${HWY[r]})`, r, s }; })), box = $('find');
     $('spots').append(...spots.map(s => make('option', { value: s.text })));
@@ -199,6 +214,8 @@ window.Map3D = (() => {
       $('findMsg').textContent = hit || !q || exact ? '' : 'No cross street by that name. Try one near it.'; if (hit) { state.route = 'all'; choose(column(hit.r, hit.s)); } };
     box.addEventListener('input', () => find(true)); box.addEventListener('change', () => find(false));
   }
+  // Outline the map only for someone moving around with the Tab key, not after a click or Esc.
+  addEventListener('keydown', e => { if (e.key === 'Tab') document.body.classList.add('tabbing'); }); addEventListener('pointerdown', () => document.body.classList.remove('tabbing'));
   addEventListener('keydown', e => { if ($('view-map').hidden) return; if (e.key === 'Escape') return reset(); if (e.target.closest?.('input')) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; if (selected) step(d); else if (tour >= 0 && TOUR[tour + d]) go(tour + d); });
   function start() { if (ready) return; try { build(); update(compute()); } catch (err) { console.error(err); $('card').textContent = 'This browser could not start the 3D view. The overview page has all the same numbers.'; } }
   return { start, select: (r, s) => { start(); if (!ready) return; state.route = state.route === 'all' || +state.route === r ? state.route : 'all'; choose(column(r, s)); }, go, debug: () => ({ frame, renderer, camera, controls }) };
